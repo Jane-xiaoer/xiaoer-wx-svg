@@ -51,4 +51,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import wxapi
+    try:
+        main()
+    except (wxapi.WxError, wxapi.WxReadError, wxapi.WxUncertain) as exc:
+        raise SystemExit(str(exc)) from None

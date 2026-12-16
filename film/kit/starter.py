@@ -159,8 +159,15 @@ def main():
         mid = wxapi.save_draft(tok, art, a.push or "未命名", a.cover, update=a.update)
         (OUT / "media_id.txt").write_text(mid)
         print("草稿 media_id：", mid, "（已存到 out/media_id.txt，下次用 --update 覆盖它）")
-        wxapi.check(tok, mid, art)
+        try:
+            wxapi.check(tok, mid, art)
+        except (wxapi.WxError, wxapi.WxReadError) as e:
+            raise SystemExit(f"草稿已保存（media_id：{mid}），但读回核对失败：{e} 请用这个 media_id 单独核对，不要重新推草稿。") from None
 
 
 if __name__ == "__main__":
-    main()
+    import wxapi
+    try:
+        main()
+    except (wxapi.WxError, wxapi.WxReadError, wxapi.WxUncertain) as exc:
+        raise SystemExit(str(exc)) from None
