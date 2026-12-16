@@ -117,11 +117,39 @@ def localize(article, assets_root, cache_path, tok):
     return re.sub(r'href="(https://mmbiz\.qpic\.cn/[^"]+)"', uniq, article)
 
 
-def save_draft(tok, article, title, cover_path, author="", digest="", update=None):
+def get_draft(tok, media_id):
+    """在上传前读取将被更新的首篇文章，与 draft/update 的 index=0 一致。"""
+    import http.client
+    failure = "更新前读取草稿失败，已停止上传"
+    try:
+        d = _post(f"{API}/draft/get?access_token={tok}", {"media_id": media_id})
+    except (OSError, ValueError, RuntimeError, http.client.HTTPException):
+        raise SystemExit(failure) from None
+    if not isinstance(d, dict):
+        raise SystemExit(failure)
+    code = d.get("errcode", 0)
+    if type(code) is not int or code != 0:
+        raise SystemExit(f"{failure}（微信错误码 {code}）" if type(code) is int else failure)
+    items = d.get("news_item")
+    if not isinstance(items, list) or not items or not isinstance(items[0], dict):
+        raise SystemExit(failure)
+    return items[0]
+
+
+def save_draft(tok, article, title, cover_path, author="", digest="", update=None, orig=None):
     """存草稿。update = 已有草稿的 media_id 时是覆盖更新，否则新建。返回 media_id。
+    update 时传 orig（draft/get 的 news_item[0]）可带回原标题作者等字段；正文和封面始终用新的。
     常见报错：45002 = 正文太大（实测约 640KB 以内能过）；45166 之类 = 正文里有不允许的内容。"""
+    if update is not None and (not isinstance(update, str) or not update.strip()):
+        raise SystemExit("更新草稿的 media_id 不能为空；新建草稿请传 update=None")
+    if not isinstance(title, str) or not title.strip():
+        raise SystemExit("草稿标题不能为空")
     art = {"title": title, "author": author, "digest": digest, "content": article,
            "thumb_media_id": upload_cover(tok, cover_path), "need_open_comment": 0, "only_fans_can_comment": 0}
+    if orig:
+        for k in ("author", "digest", "need_open_comment", "only_fans_can_comment"):
+            if orig.get(k) is not None:
+                art[k] = orig[k]
     if update:
         d = _post(f"{API}/draft/update?access_token={tok}", {"media_id": update, "index": 0, "articles": art})
         if d.get("errcode"):

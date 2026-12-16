@@ -2,7 +2,8 @@
 
     python3 starter.py                      # 生成 out/preview.html（双击打开看）、out/article.html
     python3 starter.py --push "标题"        # 传图 + 新建公众号草稿（要先设 WX_APPID / WX_SECRET，见 wxapi.py）
-    python3 starter.py --update <media_id>  # 覆盖更新已有草稿
+    python3 starter.py --update <media_id>  # 覆盖已有草稿，保留后台原标题/作者/摘要/留言设置
+    python3 starter.py --update <media_id> --push "新标题"   # 覆盖更新并明确改题
 
 怎么用它开新项目：把整个 kit 目录拷到你的项目里，把 assets/ 里的占位图换成从片子里取的素材（文件名对上就行），
 然后照着下面四幕的写法改时间、坐标、对白。每一幕的写法都是：先定这一幕在画布上的 y → 加东西 → 告诉「推开」这一幕什么时候露出来。
@@ -146,17 +147,29 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--push"); ap.add_argument("--update"); ap.add_argument("--cover", default=str(OUT / "cover.jpg"))
     a = ap.parse_args()
+    if a.push is not None and not a.push.strip():
+        raise SystemExit("--push 的标题不能为空；要更新已有草稿请用 --update <media_id>")
+    if a.update is not None and not a.update.strip():
+        raise SystemExit("--update 的 media_id 不能为空；新建草稿请用 --push \"标题\"")
     placeholder_assets()
     els, H, REV, FIRST = build()
     article = K.assemble(els, H, REV, FIRST, OUT, T=22)
     print("本地预览：", (OUT / "preview.html").as_uri())
-    if a.push or a.update:
+    if a.push is not None or a.update is not None:
         import wxapi
         if not Path(a.cover).exists():
             raise SystemExit(f"还没有封面：先跑 python3 cover.py out/preview.html 3.5 392 生成 {a.cover}")
         tok = wxapi.token()
+        title = a.push.strip() if a.push is not None else None
+        orig = None
+        if a.update is not None:
+            orig = wxapi.get_draft(tok, a.update)
+            if title is None:
+                title = orig.get("title")
+                if not isinstance(title, str) or not title.strip():
+                    raise SystemExit('草稿里没有可用的原标题，请加 --push "新标题" 明确改题')
         art = wxapi.localize(article, HERE, OUT / "mmbiz.json", tok)
-        mid = wxapi.save_draft(tok, art, a.push or "未命名", a.cover, update=a.update)
+        mid = wxapi.save_draft(tok, art, title, a.cover, update=a.update, orig=orig)
         (OUT / "media_id.txt").write_text(mid)
         print("草稿 media_id：", mid, "（已存到 out/media_id.txt，下次用 --update 覆盖它）")
         wxapi.check(tok, mid, art)
