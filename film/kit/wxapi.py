@@ -99,10 +99,14 @@ def localize(article, assets_root, cache_path, tok):
     - 按「文件名 + 修改时间」缓存到 cache_path，没变的图不重传。
     - 同一张图在正文里出现多次时，每一处后面加不同的 ?v=n：iPhone 微信里同一个地址在一张 SVG 里出现多次，
       有的请求永远不结束，那张 SVG 的动画就不启动。图床会忽略多余的参数，返回的还是同一张图。"""
+    # 两个命令行入口都传项目根目录。也兼容直接传入素材目录的调用方。
+    root = Path(assets_root)
+    if (root / "assets").is_dir():
+        root = root / "assets"
     cache_p = Path(cache_path)
     cache = json.loads(cache_p.read_text()) if cache_p.exists() else {}
     for n in sorted(set(re.findall(r'href="(assets/[^"]+\.(?:jpe?g|png))"', article))):
-        p = Path(assets_root) / n[len("assets/"):]
+        p = root / n[len("assets/"):]
         key = f"{n}:{p.stat().st_mtime_ns}"
         if key not in cache:
             cache[key] = upload_image(tok, p)
